@@ -32,7 +32,20 @@ for n in $names; do
   if ! "${SSH[@]}" root@"$ip" 'timeout 300 cloud-init status --wait >/dev/null 2>&1; rc=$?
     priv=$(ip -br addr | grep -o "10\.20\.1\.[0-9]*" | head -1 || true)
     tools=$(command -v nc >/dev/null && command -v jq >/dev/null && echo ok || echo НЕТ)
+    # пакеты по роли из cloud-init
+    if [ "'"$n"'" = postgres ]; then
+      dpkg -s postgresql >/dev/null 2>&1 || tools=НЕТ
+    else
+      docker compose version >/dev/null 2>&1 || tools=НЕТ
+    fi
     printf "%-9s cloud-init rc=%s | %s | пакеты: %s | приватный адрес: %s\n" "'"$n"'" "$rc" "$(cloud-init status | head -1)" "$tools" "$priv"
+    # Известная гонка: cloud-init падает на init-local, пока у интерфейса приватной сети нет имени.
+    # Прощается только эта ошибка; пакеты и адрес всё равно проверяются ниже.
+    if [ "$rc" != 0 ] && grep -q "in sys_dev_path" /var/log/cloud-init.log &&
+      cloud-init status --format=json | jq -e ".errors | unique | length == 1 and (.[0] | startswith(\"can only concatenate str\"))" >/dev/null; then
+      echo "          предупреждение: гонка cloud-init с приватной сетью (init-local)"
+      rc=0
+    fi
     [ "$rc" = 0 ] && [ "$tools" = ok ] && [ -n "$priv" ]'; then
     bad=$((bad + 1))
   fi

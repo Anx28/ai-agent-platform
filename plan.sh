@@ -29,6 +29,16 @@ fi
 export TF_VAR_location="$loc"
 echo "локация живых ВМ: $loc"
 
+# Базовый тип тоже берём у живой ВМ: тип по умолчанию из variables.tf может отличаться
+# от того, что реально заказано, и plan показал бы ложный дрейф или упал на precondition.
+if [ -z "${TF_VAR_server_type:-}" ]; then
+  live_base=$(api "servers?label_selector=role%3Dpostgres" | jq -r '.servers[0].server_type.name // empty')
+  if [ -n "$live_base" ]; then
+    export TF_VAR_server_type="$live_base"
+    echo "базовый тип живых ВМ: $live_base"
+  fi
+fi
+
 # Тип Ollama тоже берём у живой ВМ: после up.sh он может быть не базовым (cx33), и plan
 # с типом по умолчанию показал бы ложный дрейф (рескейл Ollama).
 if [ -z "${TF_VAR_ollama_server_type:-}" ]; then

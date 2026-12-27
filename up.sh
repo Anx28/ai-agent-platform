@@ -67,6 +67,10 @@ if [ "$MODE" = replace ]; then
       | jq -r '.servers[0] | (.location.name // .datacenter.location.name) // empty')
   fi
   ollama_type=$(api "servers?label_selector=role%3Dollama" | jq -r '.servers[0].server_type.name // empty')
+  if [ -z "${TF_VAR_server_type:-}" ]; then
+    BASE=$(api "servers?label_selector=role%3Dpostgres" | jq -r '.servers[0].server_type.name // empty')
+    [ -n "$BASE" ] || { echo "ОШИБКА: не удалось определить тип живой ВМ postgres"; exit 1; }
+  fi
   echo "живые ВМ (по API): локация ${loc:-не найдена}, Ollama ${ollama_type:-не найдена}"
   if [ -z "$loc" ] || [ -z "$ollama_type" ]; then
     echo "ОШИБКА: не удалось определить локацию или тип Ollama живых ВМ. В режиме replace поиск запрещён."
