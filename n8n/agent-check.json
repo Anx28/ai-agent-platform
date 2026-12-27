@@ -1,0 +1,72 @@
+[
+  {
+    "id": "light7Check00001",
+    "name": "agent-check (временный)",
+    "active": false,
+    "settings": { "executionOrder": "v1" },
+    "nodes": [
+      {
+        "id": "7a2c9d3f-0002-4b7e-8b21-000000000001",
+        "name": "Start",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [0, 0],
+        "parameters": {}
+      },
+      {
+        "id": "7a2c9d3f-0002-4b7e-8b21-000000000002",
+        "name": "Questions",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [220, 0],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "a1",
+                "name": "chatInput",
+                "type": "array",
+                "value": "={{ ['Привет! Кто ты?', 'Сколько будет 2 плюс 3?', 'Назови столицу Казахстана.', 'Что такое Docker?', 'Какой порт по умолчанию у PostgreSQL?'] }}"
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "7a2c9d3f-0002-4b7e-8b21-000000000003",
+        "name": "Split Out",
+        "type": "n8n-nodes-base.splitOut",
+        "typeVersion": 1,
+        "position": [440, 0],
+        "parameters": { "fieldToSplitOut": "chatInput", "options": {} }
+      },
+      {
+        "id": "7a2c9d3f-0002-4b7e-8b21-000000000004",
+        "name": "AI Agent",
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [660, 0],
+        "parameters": {
+          "promptType": "auto",
+          "options": { "systemMessage": "Отвечай по-русски, коротко: одним-двумя предложениями." }
+        }
+      },
+      {
+        "id": "7a2c9d3f-0002-4b7e-8b21-000000000005",
+        "name": "Ollama Chat Model",
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [660, 220],
+        "parameters": { "model": "qwen3.5:0.8b", "options": { "think": false } },
+        "credentials": { "ollamaApi": { "id": "lightOllama00001", "name": "Ollama (ВМ ollama)" } }
+      }
+    ],
+    "connections": {
+      "Start": { "main": [[{ "node": "Questions", "type": "main", "index": 0 }]] },
+      "Questions": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+      "Split Out": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+      "Ollama Chat Model": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] }
+    }
+  }
+]

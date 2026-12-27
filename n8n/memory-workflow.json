@@ -1,0 +1,53 @@
+[
+  {
+    "id": "light8Memory0001",
+    "name": "AI Agent с памятью",
+    "active": false,
+    "settings": { "executionOrder": "v1" },
+    "nodes": [
+      {
+        "id": "8b3d0e4a-0001-4c8f-9c32-000000000001",
+        "name": "Chat Message",
+        "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+        "typeVersion": 1.5,
+        "position": [0, 0],
+        "webhookId": "8b3d0e4a-0001-4c8f-9c32-0000000000ff",
+        "parameters": { "options": {} }
+      },
+      {
+        "id": "8b3d0e4a-0001-4c8f-9c32-000000000002",
+        "name": "AI Agent",
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [260, 0],
+        "parameters": {
+          "promptType": "auto",
+          "options": { "systemMessage": "Ты помощник пользователя, у тебя нет имени. Отвечай по-русски одним коротким предложением. Если пользователь спрашивает, как его зовут, начни ответ словами «Тебя зовут» и подставь имя, которое он назвал раньше." }
+        }
+      },
+      {
+        "id": "8b3d0e4a-0001-4c8f-9c32-000000000003",
+        "name": "Ollama Chat Model",
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [200, 220],
+        "parameters": { "model": "qwen3.5:0.8b", "options": { "think": false, "temperature": 0.1 } },
+        "credentials": { "ollamaApi": { "id": "lightOllama00001", "name": "Ollama (ВМ ollama)" } }
+      },
+      {
+        "id": "8b3d0e4a-0001-4c8f-9c32-000000000004",
+        "name": "Postgres Chat Memory",
+        "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+        "typeVersion": 1.4,
+        "position": [440, 220],
+        "parameters": { "sessionIdType": "customKey", "sessionKey": "light-demo", "contextWindowLength": 10 },
+        "credentials": { "postgres": { "id": "lightPgMemory001", "name": "Postgres (память агента)" } }
+      }
+    ],
+    "connections": {
+      "Chat Message": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+      "Ollama Chat Model": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+      "Postgres Chat Memory": { "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]] }
+    }
+  }
+]

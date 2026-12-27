@@ -1,0 +1,36 @@
+# n8n на ВМ n8n, данные в PostgreSQL на ВМ postgres.
+# Значения ${...} приходят из /opt/n8n/.env на ВМ (права 600), в git их нет.
+services:
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:?}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # наружу не публикуется: доступ через SSH-туннель
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: ${DB_HOST:?}
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${DB_PASSWORD:?}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
+      GENERIC_TIMEZONE: Asia/Almaty
+      TZ: Asia/Almaty
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  n8n_data:
+
+networks:
+  default:
+    driver_opts:
+      # MTU приватной сети Hetzner 1450; с 1500 по умолчанию крупные пакеты к базе могут зависать
+      com.docker.network.driver.mtu: "1450"

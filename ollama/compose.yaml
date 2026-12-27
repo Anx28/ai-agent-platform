@@ -1,0 +1,24 @@
+# Ollama на ВМ ollama. Значения ${...} - из /opt/ollama/.env, секретов там нет.
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:?}
+    restart: unless-stopped
+    ports:
+      # у Ollama нет авторизации: только приватная сеть и сама ВМ, не 0.0.0.0
+      - "${PRIVATE_IP:?}:11434:11434"
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  ollama_data:
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1450" # MTU приватной сети Hetzner

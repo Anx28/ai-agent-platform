@@ -1,0 +1,43 @@
+[
+  {
+    "id": "light7Agent00001",
+    "name": "AI Agent",
+    "active": false,
+    "settings": { "executionOrder": "v1" },
+    "nodes": [
+      {
+        "id": "7a2c9d3f-0001-4b7e-8b21-000000000001",
+        "name": "Chat Message",
+        "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+        "typeVersion": 1.5,
+        "position": [0, 0],
+        "webhookId": "7a2c9d3f-0001-4b7e-8b21-0000000000ff",
+        "parameters": { "options": {} }
+      },
+      {
+        "id": "7a2c9d3f-0001-4b7e-8b21-000000000002",
+        "name": "AI Agent",
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [260, 0],
+        "parameters": {
+          "promptType": "auto",
+          "options": { "systemMessage": "Отвечай по-русски, коротко: одним-двумя предложениями." }
+        }
+      },
+      {
+        "id": "7a2c9d3f-0001-4b7e-8b21-000000000003",
+        "name": "Ollama Chat Model",
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [260, 220],
+        "parameters": { "model": "qwen3.5:0.8b", "options": { "think": false } },
+        "credentials": { "ollamaApi": { "id": "lightOllama00001", "name": "Ollama (ВМ ollama)" } }
+      }
+    ],
+    "connections": {
+      "Chat Message": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+      "Ollama Chat Model": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] }
+    }
+  }
+]

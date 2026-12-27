@@ -1,0 +1,26 @@
+# Wiki.js на ВМ wikijs, данные в PostgreSQL на ВМ postgres.
+# Значения ${...} приходят из /opt/wiki/.env на ВМ (права 600), в git их нет.
+services:
+  wiki:
+    image: requarks/wiki:${WIKI_VERSION:?}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000" # доступ через SSH-туннель; на приватный адрес - когда понадобится MCP
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: ${DB_HOST:?}
+      DB_PORT: "5432"
+      DB_USER: wikijs
+      DB_PASS: ${DB_PASSWORD:?}
+      DB_NAME: wikijs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1450" # MTU приватной сети Hetzner

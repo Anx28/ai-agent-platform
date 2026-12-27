@@ -1,0 +1,28 @@
+#cloud-config
+# ВМ: ${name}
+# Инструменты для проверок, пакеты по роли + гарантия приватного адреса.
+# Скрипт private-net.sh лежит рядом с main.tf и вставляется сюда как есть:
+# то, что проверено на живых ВМ, и то, что уезжает в cloud-init, - один файл.
+package_update: true
+packages:
+  - curl
+  - jq
+  - netcat-openbsd
+%{ if name == "postgres" ~}
+  - postgresql
+%{ else ~}
+  - docker.io
+  - docker-compose-v2
+%{ endif ~}
+%{ if name == "n8n" || name == "wikijs" ~}
+  - postgresql-client
+%{ endif ~}
+
+write_files:
+  - path: /usr/local/sbin/private-net.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, private_net_script)}
+
+runcmd:
+  - /usr/local/sbin/private-net.sh
