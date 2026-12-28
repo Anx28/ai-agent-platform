@@ -1,0 +1,26 @@
+---
+n8n_version: "3.7.6"
+n8n_dir: /opt/n8n
+
+# id и name должны совпадать с тем, на что ссылаются файлы workflow
+n8n_credentials:
+  - id: lightOllama00001
+    name: Ollama (ВМ ollama)
+    type: ollamaApi
+    data:
+      baseUrl: "http://{{ ollama_host }}:11434"
+  - id: lightPgMemory001
+    name: Postgres (память агента)
+    type: postgres
+    data:
+      host: "{{ pg_host }}"
+      port: 5432
+      database: agent_memory
+      user: agent_memory
+      password: "{{ pg_password_agent_memory }}"
+      ssl: disable
+
+n8n_workflows:
+  - n8n/chat-workflow.json
+  - n8n/agent-workflow.json
+  - n8n/memory-workflow.json

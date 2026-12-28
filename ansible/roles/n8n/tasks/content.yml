@@ -1,0 +1,72 @@
+---
+# Первичная настройка n8n: владелец, credentials, workflow.
+# Всё создаётся только если отсутствует: правки, сделанные в UI, не затираются,
+# а восстановленный из дампа стенд остаётся как был.
+- name: Нужен ли владелец
+  ansible.builtin.uri:
+    url: http://127.0.0.1:5678/rest/settings
+  register: n8n_settings
+
+- name: Создать владельца
+  ansible.builtin.uri:
+    url: http://127.0.0.1:5678/rest/owner/setup
+    method: POST
+    body_format: json
+    body:
+      email: "{{ lab_admin_email }}"
+      firstName: Lab
+      lastName: Admin
+      password: "{{ n8n_owner_password }}"
+  register: n8n_owner
+  failed_when: false
+  changed_when: n8n_owner.status == 200
+  when: n8n_settings.json.data.userManagement.showSetupOnFirstLoad
+  no_log: true
+
+- name: Владелец создан
+  ansible.builtin.assert:
+    that: n8n_owner.status == 200
+    fail_msg: "{{ n8n_owner.status }}: {{ n8n_owner.json.message | default(n8n_owner.msg) }}"
+    quiet: true
+  when: n8n_owner is not skipped
+
+- name: Какие credentials и workflow уже есть
+  community.postgresql.postgresql_query:
+    login_db: n8n
+    query: SELECT id FROM credentials_entity UNION ALL SELECT id FROM workflow_entity
+  delegate_to: "{{ groups['postgres'][0] }}"
+  become: true
+  become_user: postgres
+  register: n8n_existing
+
+# Пароль базы памяти идёт через stdin, временный файл в контейнере удаляется
+- name: Импортировать недостающие credentials
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ n8n_dir }}"
+    service: n8n
+    argv:
+      - sh
+      - -c
+      - umask 077; cat > /tmp/cred.json; n8n import:credentials --input=/tmp/cred.json; rc=$?; rm -f /tmp/cred.json; exit $rc
+    stdin: "{{ [item] | to_json }}"
+    tty: false
+  loop: "{{ n8n_credentials }}"
+  when: item.id not in (n8n_existing.query_result | map(attribute='id'))
+  changed_when: true
+  no_log: true
+
+- name: Импортировать недостающие workflow
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ n8n_dir }}"
+    service: n8n
+    argv:
+      - sh
+      - -c
+      - cat > /tmp/wf.json; n8n import:workflow --input=/tmp/wf.json
+    stdin: "{{ lookup('ansible.builtin.file', repo_root ~ '/' ~ item) }}"
+    tty: false
+  loop: "{{ n8n_workflows }}"
+  when: >-
+    (lookup('ansible.builtin.file', repo_root ~ '/' ~ item) | from_json)[0].id
+    not in (n8n_existing.query_result | map(attribute='id'))
+  changed_when: true

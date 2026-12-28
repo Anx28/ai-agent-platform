@@ -1,0 +1,11 @@
+---
+# listen_addresses применяется только рестартом, pg_hba - достаточно reload
+- name: Перезапустить PostgreSQL
+  ansible.builtin.service:
+    name: postgresql
+    state: restarted
+
+- name: Перечитать PostgreSQL
+  ansible.builtin.service:
+    name: postgresql
+    state: reloaded

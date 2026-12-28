@@ -1,0 +1,112 @@
+---
+# Первичная настройка Wiki.js: мастер и страницы из docs/.
+- name: Пройден ли уже мастер настройки
+  community.postgresql.postgresql_query:
+    login_db: wikijs
+    query: SELECT count(*) AS n FROM settings
+  delegate_to: "{{ groups['postgres'][0] }}"
+  become: true
+  become_user: postgres
+  register: wiki_settings
+
+- name: Пройти мастер настройки
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/finalize
+    method: POST
+    body_format: json
+    body:
+      adminEmail: "{{ lab_admin_email }}"
+      adminPassword: "{{ wiki_admin_password }}"
+      adminPasswordConfirm: "{{ wiki_admin_password }}"
+      siteUrl: http://localhost:3000
+      telemetry: false
+  register: wiki_finalize
+  failed_when: false
+  changed_when: wiki_finalize.json.ok | default(false)
+  when: wiki_settings.query_result[0].n == 0
+  no_log: true
+
+- name: Мастер пройден
+  ansible.builtin.assert:
+    that: wiki_finalize.json.ok | default(false)
+    fail_msg: "{{ wiki_finalize.json.error | default(wiki_finalize.msg) }}"
+    quiet: true
+  when: wiki_finalize is not skipped
+
+- name: Основной сервер отвечает (после мастера он перезапускается)
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/graphql
+    method: POST
+    body_format: json
+    body:
+      query: "{ __typename }"
+  register: wiki_gql
+  until: wiki_gql.status == 200
+  retries: 45
+  delay: 2
+
+- name: Какие страницы уже есть
+  community.postgresql.postgresql_query:
+    login_db: wikijs
+    query: SELECT path, title FROM pages
+  delegate_to: "{{ groups['postgres'][0] }}"
+  become: true
+  become_user: postgres
+  register: wiki_existing
+
+# по названию и по пути: в восстановленном из дампа стенде путь может быть другим
+- name: Каких страниц не хватает
+  ansible.builtin.set_fact:
+    wiki_missing: >-
+      {{ wiki_pages
+         | rejectattr('title', 'in', wiki_existing.query_result | map(attribute='title'))
+         | rejectattr('path', 'in', wiki_existing.query_result | map(attribute='path')) }}
+
+- name: Создать недостающие страницы
+  when: wiki_missing | length > 0
+  block:
+    - name: Войти админом
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/graphql
+        method: POST
+        body_format: json
+        body:
+          query: |
+            mutation ($user: String!, $password: String!) {
+              authentication { login(username: $user, password: $password, strategy: "local") { jwt } }
+            }
+          variables:
+            user: "{{ lab_admin_email }}"
+            password: "{{ wiki_admin_password }}"
+      register: wiki_login
+      failed_when: not (wiki_login.json.data.authentication.login.jwt | default(''))
+      no_log: true
+
+    - name: Создать страницы
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/graphql
+        method: POST
+        headers:
+          Authorization: "Bearer {{ wiki_login.json.data.authentication.login.jwt }}"
+        body_format: json
+        body:
+          query: |
+            mutation ($content: String!, $path: String!, $title: String!) {
+              pages {
+                create(content: $content, path: $path, title: $title, description: "", tags: [],
+                       editor: "markdown", locale: "en", isPublished: true, isPrivate: false) {
+                  responseResult { succeeded message }
+                }
+              }
+            }
+          variables:
+            path: "{{ item.path }}"
+            title: "{{ item.title }}"
+            content: "{{ lookup('ansible.builtin.file', repo_root ~ '/' ~ item.file) | regex_replace('^# .*\\n+', '') }}"
+      loop: "{{ wiki_missing }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: wiki_create
+      changed_when: true
+      failed_when: not (wiki_create.json.data.pages.create.responseResult.succeeded | default(false))
+      no_log: true

@@ -1,0 +1,11 @@
+---
+pg_version: "16" # из репозитория Ubuntu 24.04
+
+# Три базы, у каждой роль-владелец с тем же именем
+pg_databases:
+  - n8n
+  - wikijs
+  - agent_memory
+
+pg_listen_addresses: "localhost,{{ private_ip }}"
+pg_auth_method: scram-sha-256

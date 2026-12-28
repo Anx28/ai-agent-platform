@@ -1,0 +1,26 @@
+---
+- name: Дождаться SSH
+  ansible.builtin.wait_for_connection:
+    timeout: 360
+
+# Код возврата не проверяется: известная гонка cloud-init с приватной сетью даёт
+# status=error при стоящих пакетах. Пакеты ниже ставит сама роль, адрес проверяется здесь.
+- name: Дождаться cloud-init (ставит пакеты и держит блокировку apt)
+  ansible.builtin.command: cloud-init status --wait
+  timeout: 420
+  changed_when: false
+  failed_when: false
+
+- name: Приватный адрес на интерфейсе
+  ansible.builtin.command: /usr/local/sbin/private-net.sh
+  register: private_net
+  changed_when: "'поднят через netplan' in private_net.stdout"
+
+- name: Сетевые факты
+  ansible.builtin.setup:
+    gather_subset: [network]
+
+- name: Приватный адрес совпадает с inventory
+  ansible.builtin.assert:
+    that: private_ip in ansible_facts['all_ipv4_addresses']
+    quiet: true

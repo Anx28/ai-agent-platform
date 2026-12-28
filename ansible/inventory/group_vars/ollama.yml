@@ -1,0 +1,4 @@
+---
+ollama_version: "0.40.26"
+ollama_model: "qwen3.5:0.8b"
+ollama_dir: /opt/ollama

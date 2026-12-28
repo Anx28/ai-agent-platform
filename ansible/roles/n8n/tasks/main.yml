@@ -1,0 +1,32 @@
+---
+- name: Каталог проекта
+  ansible.builtin.file:
+    path: "{{ n8n_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Compose-файл
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/n8n/compose.yaml"
+    dest: "{{ n8n_dir }}/compose.yaml"
+    mode: "0644"
+
+- name: Переменные и секреты Compose
+  ansible.builtin.copy:
+    dest: "{{ n8n_dir }}/.env"
+    content: |
+      N8N_VERSION={{ n8n_version }}
+      DB_HOST={{ pg_host }}
+      DB_PASSWORD={{ pg_password_n8n }}
+      N8N_ENCRYPTION_KEY={{ n8n_encryption_key }}
+    mode: "0600"
+  no_log: true
+
+- name: Контейнер n8n
+  community.docker.docker_compose_v2:
+    project_src: "{{ n8n_dir }}"
+    wait: true
+    wait_timeout: 300
+
+- name: Первичная настройка
+  ansible.builtin.import_tasks: content.yml

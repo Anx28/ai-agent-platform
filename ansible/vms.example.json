@@ -1,0 +1,6 @@
+{
+  "postgres": { "public_ip": "203.0.113.10", "private_ip": "10.20.1.10" },
+  "n8n": { "public_ip": "203.0.113.11", "private_ip": "10.20.1.11" },
+  "wikijs": { "public_ip": "203.0.113.12", "private_ip": "10.20.1.12" },
+  "ollama": { "public_ip": "203.0.113.13", "private_ip": "10.20.1.13" }
+}

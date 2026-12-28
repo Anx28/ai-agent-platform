@@ -5,7 +5,7 @@
 #     ./deploy.sh ~/labs/light-backups/<дата>   # с восстановлением баз
 #
 # Нужен разблокированный pass. ВМ должны отсутствовать (сначала ./down.sh destroy).
-# Пакеты (Docker, PostgreSQL) ставит cloud-init, остальное - скрипты этой папки.
+# ВМ создаёт Terraform, всё на них настраивает Ansible (ansible/site.yml).
 set -euo pipefail
 DUMPS="${1:-}"
 [ -z "$DUMPS" ] || DUMPS=$(realpath "$DUMPS")
@@ -28,19 +28,19 @@ step "ВМ, сеть, firewall (Terraform + cloud-init)"
 ./up.sh
 step "Готовность и связность"
 ./verify.sh
-step "PostgreSQL: роли, базы, доступ"
-./pg-setup.sh
-./pg-check.sh
+play() { (cd ansible && ansible-playbook site.yml "$@"); }
+
 if [ -n "$DUMPS" ]; then
+  # restore.sh пишет только в пустые базы: сначала роли и базы, потом данные, потом сервисы
+  step "Роли и базы (Ansible)"
+  play --tags db
   step "Восстановление баз"
   ./restore.sh "$DUMPS"
 fi
-step "n8n"
-./n8n-setup.sh
-step "Ollama и модель"
-./ollama-setup.sh
-step "Wiki.js"
-./wiki-setup.sh
+step "Сервисы и настройки (Ansible)"
+play
+step "Доступ к базам по слоям"
+./pg-check.sh
 
 if [ -n "$DUMPS" ]; then
   step "Ключ шифрования подходит к восстановленным credentials"
@@ -48,9 +48,5 @@ if [ -n "$DUMPS" ]; then
   ssh -i ~/.ssh/light_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_light -o BatchMode=yes root@"$ip" \
     'cd /opt/n8n && docker compose exec -T n8n n8n export:credentials --id=lightOllama00001 --decrypted </dev/null 2>/dev/null | grep -q "10.20.1.13"' &&
     echo "credential Ollama расшифрован: ДА"
-else
-  step "Дальше руками"
-  echo "n8n: создать владельца, затем n8n-chat.sh, n8n-flow.sh agent, n8n-memory.sh"
-  echo "Wiki.js: мастер настройки и страницы из devops_задачник/wiki/"
 fi
 step "Готово"

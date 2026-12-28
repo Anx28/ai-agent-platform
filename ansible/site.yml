@@ -1,0 +1,40 @@
+---
+# Весь стенд на пустых ВМ одним прогоном. ВМ создаёт ../up.sh, нужен разблокированный pass.
+#     ansible-playbook site.yml
+# Повторный прогон ничего не должен менять (changed=0).
+- name: Недостающие секреты в pass
+  hosts: localhost
+  gather_facts: false
+  tags: [db]
+  roles: [secrets]
+
+- name: Готовность ВМ
+  hosts: all
+  gather_facts: false
+  tags: [db]
+  roles: [common]
+
+- name: PostgreSQL
+  hosts: postgres
+  tags: [db]
+  roles: [postgres]
+
+- name: Docker
+  hosts: docker_hosts
+  gather_facts: false
+  roles: [docker]
+
+- name: Ollama
+  hosts: ollama
+  gather_facts: false
+  roles: [ollama]
+
+- name: n8n
+  hosts: n8n
+  gather_facts: false
+  roles: [n8n]
+
+- name: Wiki.js
+  hosts: wikijs
+  gather_facts: false
+  roles: [wikijs]

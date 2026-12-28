@@ -1,0 +1,69 @@
+---
+- name: PostgreSQL и клиентская библиотека для модулей Ansible
+  ansible.builtin.apt:
+    name: ["postgresql-{{ pg_version }}", python3-psycopg2]
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Слушать только localhost и приватный адрес
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ pg_version }}/main/conf.d/10-listen.conf"
+    content: "listen_addresses = '{{ pg_listen_addresses }}'\n"
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: Перезапустить PostgreSQL
+
+- name: Доступ из подсети ВМ только по паре "роль - база"
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+    marker: "# {mark} доступ из подсети ВМ (Ansible)"
+    block: |
+      {% for name in pg_databases %}
+      host {{ name }} {{ name }} {{ private_subnet }} {{ pg_auth_method }}
+      {% endfor %}
+  notify: Перечитать PostgreSQL
+
+- name: Сервис включён и запущен
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+- name: Применить изменения конфигурации сейчас
+  ansible.builtin.meta: flush_handlers
+
+- name: Прочитать ошибки pg_hba
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL
+  become: true
+  become_user: postgres
+  register: hba_errors
+
+# файл с ошибкой PostgreSQL не применяет и молча живёт на старых правилах
+- name: Ошибок в pg_hba нет
+  ansible.builtin.assert:
+    that: hba_errors.rowcount == 0
+    fail_msg: "{{ hba_errors.query_result | to_json }}"
+    quiet: true
+
+- name: Роли с паролями из pass
+  community.postgresql.postgresql_user:
+    name: "{{ item }}"
+    password: "{{ lookup('vars', 'pg_password_' ~ item) }}"
+    role_attr_flags: LOGIN
+  become: true
+  become_user: postgres
+  loop: "{{ pg_databases }}"
+  no_log: true
+
+# OWNER обязателен: с PostgreSQL 15 без него приложение падает на миграциях
+- name: Базы, владелец - одноимённая роль
+  community.postgresql.postgresql_db:
+    name: "{{ item }}"
+    owner: "{{ item }}"
+  become: true
+  become_user: postgres
+  loop: "{{ pg_databases }}"

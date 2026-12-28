@@ -1,0 +1,27 @@
+---
+# Общее для всех ВМ.
+
+# Доступ: отдельный ключ и отдельный known_hosts стенда. Hetzner переиспользует
+# адреса, устаревшие записи после пересборки убирает ./verify.sh.
+ansible_user: root
+ansible_ssh_private_key_file: ~/.ssh/light_ed25519
+ansible_ssh_common_args: >-
+  -o UserKnownHostsFile=~/.ssh/known_hosts_light
+  -o StrictHostKeyChecking=accept-new
+ansible_python_interpreter: /usr/bin/python3
+
+# Приватная сеть
+private_subnet: 10.20.1.0/24
+private_mtu: 1450 # MTU приватной сети Hetzner, нужен и сетям Docker
+
+timezone: Asia/Almaty
+
+# Корень репозитория: compose-файлы, workflow и тексты страниц берутся оттуда
+repo_root: "{{ playbook_dir }}/.."
+
+# Учётка владельца n8n и админа Wiki.js; зарезервированный домен, писем туда не уходит
+lab_admin_email: admin@example.com
+
+# Адреса соседей берутся из inventory, а не пишутся руками
+pg_host: "{{ hostvars[groups['postgres'][0]].private_ip }}"
+ollama_host: "{{ hostvars[groups['ollama'][0]].private_ip }}"

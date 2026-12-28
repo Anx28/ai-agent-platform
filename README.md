@@ -2,7 +2,7 @@
 
 Стенд AI-агента на четырёх ВМ в Hetzner (n8n, Ollama, PostgreSQL, Wiki.js), который поднимается из кода одной командой.
 
-**Результат:** `./deploy.sh <каталог дампа>` с пустого проекта Hetzner до работающего стенда с восстановленными данными - 334 с (проверено 27.12.2026 сносом и пересборкой).
+**Результат:** на четырёх пустых ВМ один прогон `ansible-playbook site.yml` поднимает весь стенд без ручных действий за 252 с, повторный прогон ничего не меняет (проверено 28.12.2026 пересозданием ВМ).
 
 > **Статус честно.** Личный учебный стенд на реальных ВМ: поднимается на время работы и сносится после. Боевого трафика и пользователей нет. Модель маленькая (`qwen3.5:0.8b`), ответам по фактам доверять нельзя.
 
@@ -23,7 +23,7 @@
 ## Что развёрнуто
 
 1. **Инфраструктура (Terraform).** Четыре ВМ из одной карты `for_each`, приватная сеть, Cloud Firewall, отдельный SSH-ключ, state в GitLab. `up.sh` сначала спрашивает у API, какие типы ВМ есть в наличии, и применяет только план с ожидаемым числом ресурсов.
-2. **Пакеты (cloud-init).** Docker или PostgreSQL по роли ВМ; приватный интерфейс донастраивает `private-net.sh`.
+2. **Настройка (Ansible).** Динамический inventory из адресов Terraform, переменные в `group_vars`, по роли на сервис. `ansible-playbook site.yml` ставит всё на пустые ВМ и проходит первичную настройку: владелец n8n, credentials и workflow, мастер Wiki.js и страницы из `docs/`. Повторный прогон ничего не меняет (`changed=0`). Пакеты заранее ставит cloud-init, приватный интерфейс донастраивает `private-net.sh`.
 3. **PostgreSQL 16.** Три базы с отдельными ролями: `n8n`, `wikijs`, `agent_memory`.
 4. **n8n 3.7.6** в Docker Compose с данными в PostgreSQL. Ключ шифрования задаётся снаружи, поэтому credentials переживают пересоздание ВМ.
 5. **Ollama 0.40.26** с моделью `qwen3.5:0.8b` и AI Agent с памятью в PostgreSQL.
@@ -41,8 +41,8 @@
 `pg-check.sh` вызывает эти отказы намеренно и сверяет текст ошибки с ожидаемым.
 
 - Порты n8n (5678) и Wiki.js (3000) наружу не публикуются: доступ через SSH-туннель.
-- У Ollama нет авторизации, поэтому она слушает только приватную сеть; `ollama-setup.sh` проверяет, что снаружи порт закрыт.
-- Секреты лежат в `pass`, на ВМ уходят через stdin в файлы `.env` с правами 600. В git и в аргументах процессов их нет.
+- У Ollama нет авторизации, поэтому она слушает только приватную сеть; роль `ollama` проверяет, что снаружи порт закрыт.
+- Секреты лежат в `pass`. Ansible читает их в момент использования (`community.general.passwordstore`, задачи с `no_log`), на ВМ они лежат в файлах `.env` с правами 600. В git только имена записей.
 - Снос (`down.sh destroy`) проходит проверку (только удаления и только ресурсы стенда) и подтверждается запросом к API.
 - `backup.sh` снимает дампы и сразу восстанавливает их во временные базы, сверяя число строк.
 
@@ -52,16 +52,17 @@
 |---|---|
 | `*.tf`, `cloud-init.yaml.tftpl`, `private-net.sh` | инфраструктура |
 | `up.sh`, `plan.sh`, `down.sh`, `verify.sh` | жизненный цикл ВМ и проверки |
+| `ansible/` | настройка ВМ: `site.yml`, `check.yml`, inventory, `group_vars`, роли |
 | `deploy.sh`, `backup.sh`, `restore.sh` | развёртывание одной командой и перенос данных |
-| `pg-setup.sh`, `pg-check.sh` | роли, базы, доступ и его проверка |
-| `n8n-setup.sh`, `ollama-setup.sh`, `wiki-setup.sh` | установка сервисов |
-| `n8n-chat.sh`, `n8n-flow.sh`, `n8n-memory.sh`, `n8n-check.sh` | импорт workflow и проверка ответов и памяти |
+| `pg-check.sh` | проверка доступа к базам по слоям |
+| `n8n-flow.sh`, `n8n-memory.sh`, `n8n-check.sh` | проверка ответов агента и памяти |
+| `pg-setup.sh`, `n8n-setup.sh`, `ollama-setup.sh`, `wiki-setup.sh`, `n8n-chat.sh` | прежняя установка на bash, заменена ролями `ansible/` |
 | `n8n/`, `ollama/`, `wiki/` | Compose-файлы и workflow |
 | `docs/` | страницы базы знаний стенда |
 
 ## Запуск
 
-Нужны Terraform 1.6+, инициализированный `pass`, `jq`, `openssl`, токен Hetzner Cloud и токен GitLab (scope `api`) для state.
+Нужны Terraform 1.6+, Ansible с коллекциями `community.docker`, `community.postgresql`, `community.general`, инициализированный `pass`, `jq`, `openssl`, токен Hetzner Cloud и токен GitLab (scope `api`) для state.
 
 ```bash
 cp config.example.sh config.local.sh   # номер проекта GitLab и логин
@@ -70,9 +71,15 @@ pass insert light/gitlab-token
 ./deploy.sh                            # чистый стенд
 ```
 
-На чистом стенде руками остаются: создать владельца n8n (после этого `./n8n-chat.sh`, `./n8n-flow.sh agent`, `./n8n-memory.sh`), пройти мастер настройки Wiki.js и перенести страницы из `docs/`.
+Ручных шагов нет. Недостающие пароли генерируются в `pass`, существующие не перезаписываются. Только настройка ВМ и проверки контура:
 
-Открыть UI (адреса ВМ - в `.run/vms.json`):
+```bash
+cd ansible
+ansible-playbook site.yml    # идемпотентно
+ansible-playbook check.yml   # состав inventory, секреты, доступ по SSH
+```
+
+Открыть UI (адреса ВМ - в `.run/vms.json`; вход `admin@example.com`, пароли - `pass show light/n8n/owner-password` и `light/wikijs/admin-password`):
 
 ```bash
 ssh -i ~/.ssh/light_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_light -N -L 5678:localhost:5678 root@<публичный IP n8n>
@@ -91,6 +98,8 @@ ssh -i ~/.ssh/light_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_light -N -L
 
 **Память подключена, а агент «не помнит» имя.** История до модели доходила, но `0.8b` принимала «меня» на свой счёт. Это видно по тому, что реально отправлено в модель; помогло уточнение в системном промпте. *Класс: сначала посмотреть, что получила модель, потом чинить хранилище.*
 
+**Сломанный inventory выглядит как успех.** Если скрипт динамического inventory падает, Ansible по умолчанию только предупреждает: playbook выходит с кодом 0 и `no hosts matched`. Лечится `any_unparsed_is_failed = True`. *Класс: «ничего не сделал» и «всё сделал» не должны выглядеть одинаково.*
+
 ## Что осознанно вне охвата
 
 - Отказоустойчивости нет: по одному экземпляру каждого сервиса, PostgreSQL без репликации.
@@ -101,4 +110,4 @@ ssh -i ~/.ssh/light_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_light -N -L
 
 ## Стек
 
-Terraform · Hetzner Cloud · cloud-init · Docker Compose · PostgreSQL · n8n · Ollama · Wiki.js · Bash
+Terraform · Ansible · Hetzner Cloud · cloud-init · Docker Compose · PostgreSQL · n8n · Ollama · Wiki.js · Bash

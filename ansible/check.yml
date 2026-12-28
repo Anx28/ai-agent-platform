@@ -1,0 +1,52 @@
+---
+# Проверка контура, на ВМ ничего не меняет.
+#     ansible-playbook check.yml                  # всё
+#     ansible-playbook check.yml --tags offline   # без ВМ: состав и секреты
+- name: Состав inventory и секреты
+  hosts: localhost
+  gather_facts: false
+  tags: [offline]
+  tasks:
+    - name: У каждой роли ровно одна ВМ
+      ansible.builtin.assert:
+        that: groups[item] | default([]) | length == 1
+        quiet: true
+      loop: [postgres, n8n, wikijs, ollama]
+
+    - name: Секреты читаются из pass
+      block:
+        - name: Каждый секрет не короче 32 символов
+          ansible.builtin.assert:
+            that: lookup('vars', item) | length >= 32
+            quiet: true
+          loop:
+            - pg_password_n8n
+            - pg_password_wikijs
+            - pg_password_agent_memory
+            - n8n_encryption_key
+            - n8n_owner_password
+            - wiki_admin_password
+          no_log: true
+      rescue:
+        - name: Подсказка
+          ansible.builtin.fail:
+            msg: >-
+              Секрет не прочитался из pass или слишком короткий.
+              Разблокируй: pass show light/pg/n8n >/dev/null
+
+- name: Доступ к ВМ
+  hosts: all
+  gather_facts: false
+  tags: [vms]
+  tasks:
+    - name: SSH и Python отвечают
+      ansible.builtin.ping:
+
+    - name: Сетевые факты
+      ansible.builtin.setup:
+        gather_subset: [network]
+
+    - name: Приватный адрес на интерфейсе совпадает с inventory
+      ansible.builtin.assert:
+        that: private_ip in ansible_facts['all_ipv4_addresses']
+        quiet: true

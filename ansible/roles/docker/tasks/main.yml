@@ -1,0 +1,13 @@
+---
+- name: Docker и Compose из репозитория Ubuntu
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Docker включён и запущен
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true

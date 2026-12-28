@@ -1,0 +1,12 @@
+---
+wiki_version: "2.5.315"
+wiki_dir: /opt/wiki
+
+# Тексты - в docs/ репозитория, заголовок первой строкой файла отрезается
+wiki_pages:
+  - path: home
+    title: Архитектура AI-агента
+    file: docs/architecture.md
+  - path: how-agent-works
+    title: Как работает агент
+    file: docs/how-agent-works.md

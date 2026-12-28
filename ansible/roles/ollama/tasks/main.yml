@@ -1,0 +1,55 @@
+---
+- name: Каталог проекта
+  ansible.builtin.file:
+    path: "{{ ollama_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Compose-файл
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/ollama/compose.yaml"
+    dest: "{{ ollama_dir }}/compose.yaml"
+    mode: "0644"
+
+- name: Переменные Compose
+  ansible.builtin.copy:
+    dest: "{{ ollama_dir }}/.env"
+    content: |
+      OLLAMA_VERSION={{ ollama_version }}
+      PRIVATE_IP={{ private_ip }}
+    mode: "0644"
+
+- name: Контейнер Ollama
+  community.docker.docker_compose_v2:
+    project_src: "{{ ollama_dir }}"
+    wait: true
+    wait_timeout: 240
+
+- name: Какие модели уже скачаны
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ ollama_dir }}"
+    service: ollama
+    argv: [ollama, list]
+    tty: false
+  register: ollama_models
+  changed_when: false
+
+- name: Скачать модель
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ ollama_dir }}"
+    service: ollama
+    argv: [ollama, pull, "{{ ollama_model }}"]
+    tty: false
+  when: ollama_model not in ollama_models.stdout
+  changed_when: true
+
+# у Ollama нет авторизации: проверка с управляющей машины, что из интернета порт не открыт
+- name: Снаружи порт 11434 закрыт
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: 11434
+    state: stopped
+    connect_timeout: 3
+    timeout: 6
+    msg: порт 11434 отвечает из интернета
+  delegate_to: localhost
