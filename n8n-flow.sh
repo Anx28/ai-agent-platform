@@ -31,9 +31,9 @@ PG_PUB=$(jq -r '.postgres.public_ip' "$J")
 set -euo pipefail
 cd /opt/n8n
 for f in flow-workflow.json flow-check.json; do
-  docker compose exec -T n8n sh -c "cat > /tmp/$f" <"$f"
+  docker compose exec -T n8n-web sh -c "cat > /tmp/$f" <"$f"
 done
-cli() { docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n "$@" </dev/null; }
+cli() { docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n-web n8n "$@" </dev/null; }
 
 echo "== Импорт"
 cli import:workflow --input=/tmp/flow-workflow.json 2>&1 | grep -i -E 'imported|error' || true

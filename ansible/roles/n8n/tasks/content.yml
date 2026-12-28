@@ -43,7 +43,7 @@
 - name: Импортировать недостающие credentials
   community.docker.docker_compose_v2_exec:
     project_src: "{{ n8n_dir }}"
-    service: n8n
+    service: n8n-web
     argv:
       - sh
       - -c
@@ -58,7 +58,7 @@
 - name: Импортировать недостающие workflow
   community.docker.docker_compose_v2_exec:
     project_src: "{{ n8n_dir }}"
-    service: n8n
+    service: n8n-web
     argv:
       - sh
       - -c

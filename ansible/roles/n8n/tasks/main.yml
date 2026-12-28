@@ -16,15 +16,18 @@
     dest: "{{ n8n_dir }}/.env"
     content: |
       N8N_VERSION={{ n8n_version }}
+      REDIS_VERSION={{ redis_version }}
+      N8N_WORKER_CONCURRENCY={{ n8n_worker_concurrency }}
       DB_HOST={{ pg_host }}
       DB_PASSWORD={{ pg_password_n8n }}
       N8N_ENCRYPTION_KEY={{ n8n_encryption_key }}
     mode: "0600"
   no_log: true
 
-- name: Контейнер n8n
+- name: Redis, n8n web и worker
   community.docker.docker_compose_v2:
     project_src: "{{ n8n_dir }}"
+    remove_orphans: true # контейнер прежнего сервиса n8n держит порт 5678
     wait: true
     wait_timeout: 300
 

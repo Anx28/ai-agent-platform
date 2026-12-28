@@ -1,33 +1,74 @@
-# n8n на ВМ n8n, данные в PostgreSQL на ВМ postgres.
+# n8n в режиме queue на ВМ n8n: web отдаёт UI и принимает вебхуки, задания уходят
+# в Redis, выполняет их worker. Данные в PostgreSQL на ВМ postgres.
 # Значения ${...} приходят из /opt/n8n/.env на ВМ (права 600), в git их нет.
+x-n8n: &n8n
+  image: n8nio/n8n:${N8N_VERSION:?}
+  restart: unless-stopped
+  environment: &env
+    DB_TYPE: postgresdb
+    DB_POSTGRESDB_HOST: ${DB_HOST:?}
+    DB_POSTGRESDB_PORT: "5432"
+    DB_POSTGRESDB_DATABASE: n8n
+    DB_POSTGRESDB_USER: n8n
+    DB_POSTGRESDB_PASSWORD: ${DB_PASSWORD:?}
+    N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?} # один на web и worker: worker расшифровывает credentials
+    EXECUTIONS_MODE: queue
+    QUEUE_BULL_REDIS_HOST: redis
+    GENERIC_TIMEZONE: Asia/Almaty
+    TZ: Asia/Almaty
+    N8N_DIAGNOSTICS_ENABLED: "false"
+  volumes:
+    - n8n_data:/home/node/.n8n
+
+# у web и worker один и тот же healthcheck: worker отдаёт его при QUEUE_HEALTH_CHECK_ACTIVE
+x-health: &health
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 30s
+
 services:
-  n8n:
-    image: n8nio/n8n:${N8N_VERSION:?}
+  redis:
+    # порт не публикуется: Redis виден только контейнерам этого проекта
+    image: redis:${REDIS_VERSION:?}
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"] # очередь переживает рестарт Redis
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  n8n-web:
+    <<: *n8n
     ports:
       - "127.0.0.1:5678:5678" # наружу не публикуется: доступ через SSH-туннель
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck: *health
+
+  n8n-worker:
+    <<: *n8n
+    command: ["worker", "--concurrency=${N8N_WORKER_CONCURRENCY:?}"]
     environment:
-      DB_TYPE: postgresdb
-      DB_POSTGRESDB_HOST: ${DB_HOST:?}
-      DB_POSTGRESDB_PORT: "5432"
-      DB_POSTGRESDB_DATABASE: n8n
-      DB_POSTGRESDB_USER: n8n
-      DB_POSTGRESDB_PASSWORD: ${DB_PASSWORD:?}
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
-      GENERIC_TIMEZONE: Asia/Almaty
-      TZ: Asia/Almaty
-      N8N_DIAGNOSTICS_ENABLED: "false"
-    volumes:
-      - n8n_data:/home/node/.n8n
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 30s
+      <<: *env
+      QUEUE_HEALTH_CHECK_ACTIVE: "true"
+    stop_grace_period: 40s # дать доработать начатое
+    depends_on:
+      redis:
+        condition: service_healthy
+      # миграции базы выполняет web, worker стартует после него
+      n8n-web:
+        condition: service_healthy
+    healthcheck: *health
 
 volumes:
   n8n_data:
+  redis_data:
 
 networks:
   default:

@@ -1,6 +1,8 @@
 ---
 n8n_version: "3.7.6"
 n8n_dir: /opt/n8n
+redis_version: "8.12.2-alpine" # совпадает с тегом latest на 28.12.2026
+n8n_worker_concurrency: 5 # сколько заданий worker ведёт одновременно
 
 # id и name должны совпадать с тем, на что ссылаются файлы workflow
 n8n_credentials:

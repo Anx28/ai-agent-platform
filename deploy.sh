@@ -46,7 +46,7 @@ if [ -n "$DUMPS" ]; then
   step "Ключ шифрования подходит к восстановленным credentials"
   ip=$(jq -r '.n8n.public_ip' .run/vms.json)
   ssh -i ~/.ssh/light_ed25519 -o UserKnownHostsFile=~/.ssh/known_hosts_light -o BatchMode=yes root@"$ip" \
-    'cd /opt/n8n && docker compose exec -T n8n n8n export:credentials --id=lightOllama00001 --decrypted </dev/null 2>/dev/null | grep -q "10.20.1.13"' &&
+    'cd /opt/n8n && docker compose exec -T n8n-web n8n export:credentials --id=lightOllama00001 --decrypted </dev/null 2>/dev/null | grep -q "10.20.1.13"' &&
     echo "credential Ollama расшифрован: ДА"
 fi
 step "Готово"

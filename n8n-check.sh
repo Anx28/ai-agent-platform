@@ -21,8 +21,8 @@ PG_PUB=$(jq -r '.postgres.public_ip' "$J")
 "${SSH[@]}" root@"$IP" bash -s <<'REMOTE'
 set -euo pipefail
 cd /opt/n8n
-put() { docker compose exec -T n8n sh -c "cat > $1"; }
-n8n_cli() { docker compose exec -T n8n n8n "$@" </dev/null; }
+put() { docker compose exec -T n8n-web sh -c "cat > $1"; }
+n8n_cli() { docker compose exec -T n8n-web n8n "$@" </dev/null; }
 
 echo "== 1. Тестовые воркфлоу и креды через CLI (значения фиктивные)"
 put /tmp/wf.json <<'JSON'
