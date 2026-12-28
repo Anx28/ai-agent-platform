@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Docker, Ollama и модель на ВМ ollama. Идемпотентно.
 #
-#     ./ollama-setup.sh
-#     OLLAMA_MODEL=qwen3.5:2b ./ollama-setup.sh   # другая модель
+#     bash/ollama-setup.sh
+#     OLLAMA_MODEL=qwen3.5:2b bash/ollama-setup.sh   # другая модель
 #
 # Нужны: .run/vms.json (оставляет up.sh). Секретов не использует.
 # Проверка из контейнера n8n требует, чтобы n8n-setup.sh уже отработал.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 J=.run/vms.json
 [ -s "$J" ] || { echo "нет $J - сначала ./up.sh"; exit 1; }
@@ -69,7 +69,7 @@ jq -n --arg m "$2" '{model: $m, prompt: "Ответь одним предлож�
          "всего, с: \((.total_duration / 1e9) * 10 | round / 10), из них загрузка модели: \((.load_duration / 1e9) * 10 | round / 10)"'
 if [ -f /opt/n8n/compose.yaml ]; then
   cd /opt/n8n
-  docker compose exec -T n8n node -e "fetch('http://$1:11434/api/tags').then(r=>r.json()).then(d=>console.log('из контейнера n8n видны модели: '+d.models.map(m=>m.name).join(', '))).catch(e=>{console.log('из контейнера n8n НЕДОСТУПНО: '+e.message);process.exit(1)})" </dev/null
+  docker compose exec -T n8n-web node -e "fetch('http://$1:11434/api/tags').then(r=>r.json()).then(d=>console.log('из контейнера n8n видны модели: '+d.models.map(m=>m.name).join(', '))).catch(e=>{console.log('из контейнера n8n НЕДОСТУПНО: '+e.message);process.exit(1)})" </dev/null
 fi
 REMOTE
 

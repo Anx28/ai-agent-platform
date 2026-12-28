@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Docker и n8n на ВМ n8n. Идемпотентно.
 #
-#     ./n8n-setup.sh simple   # самый простой запуск, увидеть UI
-#     ./n8n-setup.sh          # compose, данные в PostgreSQL
+#     bash/n8n-setup.sh simple   # самый простой запуск, увидеть UI
+#     bash/n8n-setup.sh          # compose, данные в PostgreSQL
 #
 # Нужны: .run/vms.json (оставляет up.sh), pg-setup.sh уже отработал, разблокированный pass.
 # Пароль базы и ключ шифрования едут на ВМ через stdin в /opt/n8n/.env (600).
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 J=.run/vms.json
 [ -s "$J" ] || { echo "нет $J - сначала ./up.sh"; exit 1; }
@@ -23,6 +23,8 @@ PG_PUB=$(jq -r '.postgres.public_ip' "$J")
 PG_PRIV=$(jq -r '.postgres.private_ip' "$J")
 # Версия запинована: стабильный релиз на 27.12.2026 (тег совпадал с stable по digest)
 VER="${N8N_VERSION:-3.7.6}"
+REDIS_VER="${REDIS_VERSION:-8.12.2-alpine}"
+WORKERS="${N8N_WORKER_CONCURRENCY:-5}"
 
 echo "== Docker на ВМ n8n"
 "${SSH[@]}" root@"$IP" bash -s <<'REMOTE'
@@ -73,7 +75,7 @@ db_pw=$(pass show light/pg/n8n)
 enc_key=$(pass show light/n8n/encryption-key)
 [ -n "$db_pw" ] && [ -n "$enc_key" ] || { echo "ОШИБКА: pass не отдал секреты (разблокирован?)"; exit 1; }
 # printf встроенный: значений нет в argv ни одного процесса
-printf 'N8N_VERSION=%s\nDB_HOST=%s\nDB_PASSWORD=%s\nN8N_ENCRYPTION_KEY=%s\n' "$VER" "$PG_PRIV" "$db_pw" "$enc_key" |
+printf 'N8N_VERSION=%s\nREDIS_VERSION=%s\nN8N_WORKER_CONCURRENCY=%s\nDB_HOST=%s\nDB_PASSWORD=%s\nN8N_ENCRYPTION_KEY=%s\n' "$VER" "$REDIS_VER" "$WORKERS" "$PG_PRIV" "$db_pw" "$enc_key" |
   "${SSH[@]}" root@"$IP" 'umask 077; cat > /opt/n8n/.env'
 unset db_pw enc_key
 echo "  /opt/n8n/compose.yaml, /opt/n8n/.env (600)"
@@ -85,7 +87,7 @@ set -euo pipefail
 docker rm -f n8n-simple >/dev/null 2>&1 || true
 cd /opt/n8n
 docker compose pull -q
-docker compose up -d --wait --wait-timeout 240 || { docker compose logs --tail 40; exit 1; }
+docker compose up -d --remove-orphans --wait --wait-timeout 300 || { docker compose logs --tail 40; exit 1; }
 docker compose ps --format '{{.Name}}  {{.Image}}  {{.Status}}'
 REMOTE
 

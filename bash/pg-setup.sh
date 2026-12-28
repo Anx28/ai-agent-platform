@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # PostgreSQL на ВМ postgres. Идемпотентно: повторный запуск ничего не ломает.
 #
-#     ./pg-setup.sh
+#     bash/pg-setup.sh
 #
 # Нужны: .run/vms.json (его оставляет up.sh) и pass (пароли ролей).
 # Токены Hetzner/GitLab не нужны. Пароли ролей генерируются здесь, кладутся в pass
 # (light/pg/<роль>) и на ВМ едут через stdin: в аргументах команд и в истории их нет.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 J=.run/vms.json
 [ -s "$J" ] || { echo "нет $J - сначала ./up.sh"; exit 1; }
@@ -72,7 +72,7 @@ fi
 # Замок 3: pg_hba, по правилу на пару "роль - база" из подсети. Читается сверху вниз,
 # срабатывает первое подходящее; широких правил для подсети в файле нет.
 MARK="# --- доступ из подсети ВМ по паре роль-база ---"
-if ! grep -qF "$MARK" "$CONF/pg_hba.conf"; then
+if ! grep -qE "доступ из подсети ВМ" "$CONF/pg_hba.conf"; then
   {
     echo
     echo "$MARK"
@@ -125,7 +125,7 @@ chmod 700 /usr/local/sbin/pg-setpw.sh
 echo "  слушает: $(ss -ltnH 'sport = :5432' | awk '{print $4}' | sort | tr '\n' ' ')"
 echo "  log_statement=$(psql_c -c 'SHOW log_statement'), password_encryption=$(psql_c -c 'SHOW password_encryption')"
 echo "  pg_hba, наши правила:"
-grep -A3 -F "$MARK" "$CONF/pg_hba.conf" | tail -3 | sed 's/^/    /'
+grep -E "^host +(n8n|wikijs|agent_memory) " "$CONF/pg_hba.conf" | sed 's/^/    /'
 REMOTE
 
 echo

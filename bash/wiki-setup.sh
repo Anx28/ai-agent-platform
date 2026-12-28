@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Docker и Wiki.js на ВМ wikijs, база wikijs на ВМ postgres. Идемпотентно.
 #
-#     ./wiki-setup.sh
+#     bash/wiki-setup.sh
 #
 # Нужны: .run/vms.json, pg-setup.sh уже отработал, разблокированный pass.
 # Мастер первичной настройки (администратор, адрес сайта) проходится руками в UI.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 J=.run/vms.json
 [ -s "$J" ] || { echo "нет $J - сначала ./up.sh"; exit 1; }

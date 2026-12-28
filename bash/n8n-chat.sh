@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Credential Ollama и workflow "Chat Message -> Ollama Chat Model" (без агента).
 #
-#     ./n8n-chat.sh
+#     bash/n8n-chat.sh
 #
 # Нужны: n8n-setup.sh и ollama-setup.sh отработали, владелец в n8n уже создан.
 # Повторный запуск ПЕРЕЗАПИСЫВАЕТ credential и workflow из файлов (правки в UI пропадут).
 # Ответ проверяется на временной копии с ручным триггером, она удаляется.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 J=.run/vms.json
 [ -s "$J" ] || { echo "нет $J - сначала ./up.sh"; exit 1; }
@@ -25,9 +25,9 @@ done
 set -euo pipefail
 cd /opt/n8n
 for f in chat-credential.json chat-workflow.json chat-check.json; do
-  docker compose exec -T n8n sh -c "cat > /tmp/$f" <"$f"
+  docker compose exec -T n8n-web sh -c "cat > /tmp/$f" <"$f"
 done
-cli() { docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n "$@" </dev/null; }
+cli() { docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n-web n8n "$@" </dev/null; }
 
 echo "== Импорт"
 cli import:credentials --input=/tmp/chat-credential.json 2>&1 | grep -i -E 'imported|error' || true

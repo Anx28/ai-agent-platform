@@ -1,6 +1,6 @@
 # ai-agent-platform
 
-Стенд AI-агента на четырёх ВМ в Hetzner (n8n, Ollama, PostgreSQL, Wiki.js), который поднимается из кода одной командой.
+Стенд AI-агента на четырёх ВМ в Hetzner (n8n в режиме queue, Ollama, PostgreSQL, Wiki.js): Terraform создаёт ВМ, настраивает их Ansible или набор bash-скриптов.
 
 **Результат:** на четырёх пустых ВМ один прогон `ansible-playbook site.yml` поднимает весь стенд без ручных действий за 366 с, повторный прогон ничего не меняет (проверено 28.12.2026 пересозданием ВМ).
 
@@ -28,6 +28,19 @@
 4. **n8n 3.7.6 в режиме queue** в Docker Compose: web, worker и Redis 8.12. Web отдаёт UI и принимает вебхуки, выполняет workflow worker, данные в PostgreSQL. Ключ шифрования общий и задаётся снаружи, поэтому credentials переживают пересоздание ВМ.
 5. **Ollama 0.40.26** с моделью `qwen3.5:0.8b` и AI Agent с памятью в PostgreSQL.
 6. **Wiki.js 2.5.315** - база знаний с описанием стенда.
+
+## Два пути настройки
+
+ВМ в обоих случаях создаёт Terraform, дальше на выбор:
+
+| | `bash/` | `ansible/` |
+|---|---|---|
+| Что это | по скрипту на сервис, каждый шаг виден целиком | роли и один `site.yml` |
+| Первичная настройка n8n и Wiki.js | владелец и мастер в UI руками | автоматически |
+| Повторный запуск | не ломает стенд, но изменения не показывает; `n8n-chat.sh` перезаписывает workflow | `changed=0` |
+| Когда брать | разобраться, что происходит, или починить один сервис | поднимать стенд повторяемо |
+
+Оба пути приводят к одному состоянию: после прогона скриптов из `bash/` на стенде `ansible-playbook site.yml` показывает `changed=0` (проверено 28.12.2026).
 
 ## Доступ и секреты
 
@@ -64,12 +77,12 @@
 |---|---|
 | `*.tf`, `cloud-init.yaml.tftpl`, `private-net.sh` | инфраструктура |
 | `up.sh`, `plan.sh`, `down.sh`, `verify.sh` | жизненный цикл ВМ и проверки |
-| `ansible/` | настройка ВМ: `site.yml`, `check.yml`, inventory, `group_vars`, роли |
+| `ansible/` | настройка ВМ через Ansible: `site.yml`, `check.yml`, inventory, `group_vars`, роли |
+| `bash/` | то же самое скриптами: PostgreSQL, n8n, Ollama, Wiki.js, первый workflow |
 | `deploy.sh`, `backup.sh`, `restore.sh` | развёртывание одной командой и перенос данных |
 | `pg-check.sh` | проверка доступа к базам по слоям |
 | `n8n-flow.sh`, `n8n-memory.sh`, `n8n-check.sh` | проверка ответов агента и памяти |
 | `n8n-queue.sh` | проверка очереди: кто выполняет и отзывчив ли web |
-| `pg-setup.sh`, `n8n-setup.sh`, `ollama-setup.sh`, `wiki-setup.sh`, `n8n-chat.sh` | прежняя установка на bash, заменена ролями `ansible/` |
 | `n8n/`, `ollama/`, `wiki/` | Compose-файлы и workflow |
 | `docs/` | страницы базы знаний стенда |
 
@@ -81,15 +94,25 @@
 cp config.example.sh config.local.sh   # номер проекта GitLab и логин
 pass insert light/hcloud-token
 pass insert light/gitlab-token
-./deploy.sh                            # чистый стенд
+./deploy.sh                            # ВМ, затем site.yml и проверка доступа к базам
 ```
 
-Ручных шагов нет. Недостающие пароли генерируются в `pass`, существующие не перезаписываются. Только настройка ВМ и проверки контура:
+Это путь через Ansible, ручных шагов в нём нет. Недостающие пароли генерируются в `pass`, существующие не перезаписываются. Только настройка ВМ и проверки контура:
 
 ```bash
 cd ansible
 ansible-playbook site.yml    # идемпотентно
 ansible-playbook check.yml   # состав inventory, секреты, доступ по SSH
+```
+
+Путь через bash:
+
+```bash
+./up.sh && ./verify.sh
+bash/pg-setup.sh && ./pg-check.sh
+bash/n8n-setup.sh && bash/ollama-setup.sh && bash/wiki-setup.sh
+# в UI: создать владельца n8n, пройти мастер Wiki.js, перенести страницы из docs/
+bash/n8n-chat.sh && ./n8n-flow.sh agent && ./n8n-memory.sh
 ```
 
 Открыть UI (адреса ВМ - в `.run/vms.json`; вход `admin@example.com`, пароли - `pass show light/n8n/owner-password` и `pass show light/wikijs/admin-password`):

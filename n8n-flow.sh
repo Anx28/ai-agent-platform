@@ -4,7 +4,7 @@
 #     ./n8n-flow.sh agent
 #
 # Берёт n8n/<имя>-workflow.json и n8n/<имя>-check.json. Credential Ollama уже должен быть
-# (n8n-chat.sh). Повторный запуск ПЕРЕЗАПИСЫВАЕТ workflow из файла (правки в UI пропадут).
+# (bash/n8n-chat.sh). Повторный запуск ПЕРЕЗАПИСЫВАЕТ workflow из файла (правки в UI пропадут).
 # Проверочная копия начинается с ручного триггера, в узле AI Agent обрабатывает все вопросы и удаляется.
 set -euo pipefail
 cd "$(dirname "$0")"

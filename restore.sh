@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Восстановить три базы из каталога backup.sh. Только в ПУСТЫЕ базы: после pg-setup.sh
+# Восстановить три базы из каталога backup.sh. Только в ПУСТЫЕ базы: после bash/pg-setup.sh или site.yml --tags db
 # и до первого запуска n8n и Wiki.js.
 #
 #     ./restore.sh ~/labs/light-backups/<дата>

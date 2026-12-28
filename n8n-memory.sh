@@ -4,7 +4,7 @@
 #
 #     ./n8n-memory.sh
 #
-# Нужны: n8n-chat.sh (credential Ollama), разблокированный pass.
+# Нужны: credential Ollama (site.yml или bash/n8n-chat.sh), разблокированный pass.
 # Проверка идёт с отдельным ключом памяти check-light8 и подчищается.
 # Повторный запуск ПЕРЕЗАПИСЫВАЕТ credential и workflow из файлов.
 set -euo pipefail
